@@ -1,36 +1,76 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Todo List avec tRPC
 
-## Getting Started
+Application pédagogique illustrant les concepts fondamentaux de **tRPC** avec Next.js, Prisma et React Query.
 
-First, run the development server:
+## Démarrage rapide
 
 ```bash
+# Installer les dépendances
+npm install
+
+# Créer la base de données SQLite et appliquer les migrations
+npx prisma migrate dev
+
+# Générer le client Prisma
+npx prisma generate
+
+# Lancer le serveur de développement
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Ouvrir [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Architecture
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+src/
+├── app/
+│   ├── api/trpc/[trpc]/route.ts   ← Route API qui connecte tRPC à Next.js
+│   ├── layout.tsx                  ← Layout racine avec le Provider
+│   ├── page.tsx                    ← UI de la todo list (composant client)
+│   └── providers.tsx               ← Setup QueryClient + tRPC client
+├── generated/prisma/               ← Client Prisma généré (ne pas modifier)
+├── lib/
+│   └── prisma.ts                   ← Singleton du client Prisma
+├── server/
+│   ├── trpc.ts                     ← Initialisation tRPC, context, middleware
+│   └── routers/
+│       ├── _app.ts                 ← Router racine (combine les sous-routers)
+│       └── todo.ts                 ← Router todo (getAll, create, toggle, delete)
+└── utils/
+    └── trpc.ts                     ← Hooks React typés via createTRPCReact
+```
 
-## Learn More
+## 4 concepts clés de tRPC
 
-To learn more about Next.js, take a look at the following resources:
+### 1. Type-safety end-to-end sans codegen
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Le client n'importe que le **type** `AppRouter` du serveur (`src/server/routers/_app.ts`). Aucun code serveur ne se retrouve dans le bundle client. TypeScript infère automatiquement les types d'input/output de chaque procedure.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+→ Voir `src/utils/trpc.ts` et l'usage dans `src/app/page.tsx`
 
-## Deploy on Vercel
+### 2. Query vs Mutation
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **Query** (`getAll`) : lecture de données, appelée automatiquement par `useQuery()`
+- **Mutation** (`create`, `toggle`, `delete`) : écriture, déclenchée manuellement via `mutate()`
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+→ Voir `src/server/routers/todo.ts`
+
+### 3. Validation avec Zod
+
+Chaque mutation définit un schéma Zod pour son input. Zod valide les données au runtime **et** génère le type TypeScript correspondant. Si le client envoie des données invalides, tRPC retourne une erreur avant même que la procedure ne s'exécute.
+
+→ Voir les `.input(z.object({...}))` dans `src/server/routers/todo.ts`
+
+### 4. Context et Middleware
+
+- Le **context** (`createTRPCContext`) fournit des ressources partagées (ici le client Prisma) à toutes les procedures
+- Le **middleware** (`loggerMiddleware`) s'intercale dans le pipeline de chaque procedure pour ajouter du comportement transverse (ici : logging du temps d'exécution)
+
+→ Voir `src/server/trpc.ts`
+
+## Bonus : Optimistic Updates
+
+La mutation `toggle` utilise les optimistic updates de React Query pour mettre à jour l'UI immédiatement, sans attendre la réponse du serveur. En cas d'erreur, l'état précédent est restauré.
+
+→ Voir la section `toggleTodo` dans `src/app/page.tsx`
