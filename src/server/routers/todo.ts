@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { router, loggedProcedure } from "../trpc";
 
-// Chaque procedure est typée de bout en bout : l'input Zod génère automatiquement
-// le type TypeScript côté client, sans aucune génération de code.
 export const todoRouter = router({
   getAll: loggedProcedure.query(async ({ ctx }) => {
     return ctx.prisma.todo.findMany({
